@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Libros - Admin</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="css/styles.css">
+    <style>body{background:#f5f5f5}</style>
+</head>
+<body>
+<div id="nav-placeholder"></div>
+<div class="container-custom">
+    <div class="admin-section">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+            <h4>📚 Gestión de Libros</h4>
+            <div class="d-flex gap-2 flex-wrap">
+                <input type="text" id="lib-search" class="form-control" style="max-width:240px"
+                       placeholder="Buscar..." oninput="debounce(load,400)()">
+                <select id="lib-cat" class="form-select" style="max-width:170px" onchange="load()">
+                    <option value="">Todas las categorías</option>
+                </select>
+                <button class="btn btn-primary" onclick="openModal()">➕ Nuevo Libro</button>
+            </div>
+        </div>
+        <div id="tabla" class="table-responsive">
+            <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal -->
+<div class="modal fade" id="modal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content" style="border-radius:14px;overflow:hidden">
+      <div class="modal-header modal-header-edit">
+        <h5 class="modal-title" id="modal-title">📚 Libro</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-4">
+        <div id="alert-modal"></div>
+        <input type="hidden" id="lib-id">
+        <div class="row g-3">
+            <div class="col-md-6"><label class="form-label">Título *</label><input type="text" id="lib-titulo" class="form-control"></div>
+            <div class="col-md-6"><label class="form-label">Autor *</label><input type="text" id="lib-autor" class="form-control"></div>
+            <div class="col-md-6"><label class="form-label">ISBN</label><input type="text" id="lib-isbn" class="form-control"></div>
+            <div class="col-md-6"><label class="form-label">Categoría</label><input type="text" id="lib-categoria" class="form-control"></div>
+            <div class="col-md-4"><label class="form-label">Año</label><input type="number" id="lib-anio" class="form-control" min="1000" max="2099"></div>
+            <div class="col-md-4"><label class="form-label">Precio (MXN) *</label><input type="number" id="lib-precio" class="form-control" step="0.01" min="0"></div>
+            <div class="col-md-4"><label class="form-label">Stock</label><input type="number" id="lib-stock" class="form-control" min="0"></div>
+            <div class="col-12"><label class="form-label">Descripción</label><textarea id="lib-desc" class="form-control" rows="3"></textarea></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardar()">💾 Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/api.js"></script><script src="js/nav.js"></script>
+<script>
+let modal;
+(async () => {
+    if (!requireAdminPage()) return;
+    await loadNav('admin-libros');
+    modal = new bootstrap.Modal(document.getElementById('modal'));
+    const cats = await Api.libros.categorias();
+    if (cats?.categorias) {
+        const s = document.getElementById('lib-cat');
+        cats.categorias.forEach(c => { const o = document.createElement('option'); o.value=c; o.textContent=c; s.appendChild(o); });
+    }
+    load();
+})();
+
+async function load() {
+    const q   = document.getElementById('lib-search').value;
+    const cat = document.getElementById('lib-cat').value;
+    document.getElementById('tabla').innerHTML = '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
+    const res = await Api.libros.listar(q, cat);
+    if (!res?.libros?.length) {
+        document.getElementById('tabla').innerHTML = '<div class="alert alert-info mt-2">No hay libros registrados.</div>'; return;
+    }
+    document.getElementById('tabla').innerHTML = `
+        <table class="table table-libros table-hover">
+            <thead><tr><th>ID</th><th>Título</th><th>Autor</th><th>Categoría</th><th>Precio</th><th>Stock</th><th>Estado</th><th>Acciones</th></tr></thead>
+            <tbody>
+            ${res.libros.map(l => `<tr>
+                <td>#${l.id_libro}</td>
+                <td><strong>${l.titulo}</strong></td>
+                <td>${l.autor}</td>
+                <td><span class="badge-cat">${l.categoria||'—'}</span></td>
+                <td>${formatCurrency(l.precio)}</td>
+                <td>${l.cantidad_disponible}</td>
+                <td>${badgeStock(l.estado_stock)}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary me-1" onclick='edit(${JSON.stringify(l)})'>✏️</button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="del(${l.id_libro},'${l.titulo.replace(/'/g,"\\'")}')">🗑</button>
+                </td>
+            </tr>`).join('')}
+            </tbody>
+        </table>`;
+}
+
+function openModal(l=null) {
+    document.getElementById('lib-id').value       = l?.id_libro ?? '';
+    document.getElementById('lib-titulo').value   = l?.titulo ?? '';
+    document.getElementById('lib-autor').value    = l?.autor ?? '';
+    document.getElementById('lib-isbn').value     = l?.isbn ?? '';
+    document.getElementById('lib-categoria').value= l?.categoria ?? '';
+    document.getElementById('lib-anio').value     = l?.anio_publicacion ?? '';
+    document.getElementById('lib-precio').value   = l?.precio ?? '';
+    document.getElementById('lib-stock').value    = l?.cantidad_disponible ?? 0;
+    document.getElementById('lib-desc').value     = l?.descripcion ?? '';
+    document.getElementById('modal-title').textContent = l ? '✏️ Editar Libro' : '➕ Nuevo Libro';
+    document.getElementById('alert-modal').innerHTML = '';
+    modal.show();
+}
+function edit(l) { openModal(l); }
+
+async function guardar() {
+    const id = document.getElementById('lib-id').value;
+    const data = {
+        titulo: document.getElementById('lib-titulo').value.trim(),
+        autor:  document.getElementById('lib-autor').value.trim(),
+        isbn:   document.getElementById('lib-isbn').value.trim(),
+        categoria: document.getElementById('lib-categoria').value.trim(),
+        anio_publicacion: document.getElementById('lib-anio').value || null,
+        precio: parseFloat(document.getElementById('lib-precio').value),
+        cantidad_disponible: parseInt(document.getElementById('lib-stock').value) || 0,
+        descripcion: document.getElementById('lib-desc').value.trim(),
+    };
+    if (!data.titulo || !data.autor || !data.precio) {
+        document.getElementById('alert-modal').innerHTML = '<div class="alert alert-warning py-2">Título, autor y precio son requeridos.</div>'; return;
+    }
+    const res = id ? await Api.libros.editar(id, data) : await Api.libros.crear(data);
+    if (res?.success) { toast(id?'Libro actualizado.':'Libro creado.','success'); modal.hide(); load(); }
+    else document.getElementById('alert-modal').innerHTML = `<div class="alert alert-danger py-2">${res?.message||'Error.'}</div>`;
+}
+
+async function del(id, titulo) {
+    if (!confirmAction(`¿Eliminar "${titulo}"?`)) return;
+    const res = await Api.libros.borrar(id);
+    if (res?.success) { toast('Libro eliminado.','success'); load(); }
+    else toast(res?.message||'Error.','danger');
+}
+</script>
+</body>
+</html>

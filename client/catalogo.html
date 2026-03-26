@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catálogo de Libros - Biblioteca Digital</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="css/styles.css">
+    <style>
+        body { background: #f5f5f5; }
+
+        /* Chat */
+        #div-chat {
+            height: 220px;
+            overflow-y: auto;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 10px;
+            background: #f8f9fa;
+            margin-bottom: 8px;
+        }
+        .burbuja {
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 7px 12px;
+            margin-bottom: 7px;
+            font-size: 0.88rem;
+        }
+        .burbuja .nombre { font-weight: bold; color: #667eea; font-size: 0.78rem; }
+        .burbuja .hora   { color: #aaa; font-size: 0.72rem; float: right; }
+        .burbuja-propia  { background: #e8eaff; border-color: #c5c9ff; }
+        .burbuja-propia .nombre { color: #4a5568; }
+
+        #estado-ws { font-size: 0.78rem; padding: 3px 10px; border-radius: 20px; }
+        .ws-ok  { background: #d4edda; color: #155724; }
+        .ws-off { background: #f8d7da; color: #721c24; }
+        .ws-con { background: #fff3cd; color: #856404; }
+
+        /* Galería */
+        #galeria-imagenes { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+        #galeria-imagenes img {
+            width: 80px; height: 80px; object-fit: cover;
+            border-radius: 8px; border: 2px solid #dee2e6;
+            cursor: pointer; transition: border-color .2s;
+        }
+        #galeria-imagenes img:hover, #galeria-imagenes img.activa { border-color: #667eea; }
+        #imagen-ampliada {
+            width: 100%; max-height: 240px; object-fit: contain;
+            border-radius: 10px; border: 1px solid #dee2e6;
+            margin-bottom: 14px; display: none;
+        }
+        #sin-imagenes {
+            background: #f8f9fa; border: 2px dashed #dee2e6;
+            border-radius: 10px; padding: 30px;
+            text-align: center; color: #adb5bd;
+            margin-bottom: 14px; display: none;
+        }
+
+        /* Config WS en config.php del cliente */
+        .ws-config-hint {
+            font-size: .75rem; color: #999; margin-top: 4px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="nav-placeholder"></div>
+
+<div class="container">
+    <div class="header-section">
+        <h1>Catálogo de Libros</h1>
+        <p class="lead text-muted">Explora nuestra colección de libros disponibles</p>
+    </div>
+
+    <!-- Filtros -->
+    <div class="filters">
+        <div class="row g-3">
+            <div class="col-md-5">
+                <input type="text" id="search-q" class="form-control"
+                       placeholder="Buscar por título o autor..."
+                       oninput="debounceSearch()">
+            </div>
+            <div class="col-md-4">
+                <select id="search-cat" class="form-select" onchange="loadLibros()">
+                    <option value="">Todas las categorías</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <button class="btn btn-outline-secondary w-100" onclick="clearSearch()">✖ Limpiar</button>
+            </div>
+        </div>
+    </div>
+
+    <p id="result-count" class="text-muted small mb-3"></p>
+
+    <div class="row g-4" id="books-row">
+        <div class="col-12 text-center py-5">
+            <div class="spinner-border text-primary"></div>
+        </div>
+    </div>
+</div>
+
+<!-- ================================================================
+     MODAL: Vista Previa + Chat WebSocket
+================================================================ -->
+<div class="modal fade" id="modalVistaPrevia" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content" style="border-radius:16px;overflow:hidden">
+      <div class="modal-header modal-header-edit">
+        <h5 class="modal-title">
+            <span class="spinner-border spinner-border-sm me-2" id="spinner-carga"></span>
+            <span id="modal-titulo">Cargando...</span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-4">
+        <div class="row">
+
+          <!-- Columna izquierda: info del libro -->
+          <div class="col-md-6 mb-3">
+            <!-- Imagen ampliada -->
+            <div id="sin-imagenes">📚 Sin imágenes disponibles</div>
+            <img id="imagen-ampliada" src="" alt="Imagen del libro">
+            <!-- Galería miniaturas -->
+            <div id="galeria-imagenes"></div>
+            <!-- Info -->
+            <p id="modal-autor"  class="text-muted small mb-1"></p>
+            <p id="modal-descripcion" class="small" style="color:#555"></p>
+            <p id="modal-precio" class="fw-bold" style="color:#667eea;font-size:1.2rem;"></p>
+          </div>
+
+          <!-- Columna derecha: Chat -->
+          <div class="col-md-6">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <strong>💬 Preguntas en vivo</strong>
+                <span id="estado-ws" class="ws-off">⚫ Sin conexión</span>
+            </div>
+            <p class="text-muted" style="font-size:0.82rem;">
+                Pregunta sobre disponibilidad, contenido o nivel recomendado.
+            </p>
+
+            <div id="div-chat"></div>
+
+            <form id="frmChat">
+                <div class="mb-2">
+                    <input type="text" class="form-control form-control-sm"
+                           id="inputNombre" placeholder="Tu nombre">
+                </div>
+                <div class="input-group">
+                    <input type="text" class="form-control" id="inputMensaje"
+                           placeholder="Escribe tu pregunta...">
+                    <button class="btn btn-primary" type="submit">Enviar</button>
+                </div>
+            </form>
+            <p class="ws-config-hint">
+                💡 Requiere que el servidor WebSocket esté corriendo:<br>
+                <code>php server/chat/servidor.php</code>
+            </p>
+          </div>
+
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+        <button class="btn btn-success" id="btn-comprar-preview">🛒 Comprar este libro</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================
+     MODAL: Proceso de Compra
+================================================================ -->
+<div class="modal fade" id="modalCompra" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content" style="border-radius:16px;overflow:hidden">
+            <div class="modal-header modal-header-edit">
+                <h5 class="modal-title">🛒 Comprar Libro</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div id="alert-compra"></div>
+                <div class="d-flex gap-3 align-items-center mb-4 p-3 bg-light rounded">
+                    <div style="font-size:2.5rem">📘</div>
+                    <div>
+                        <h5 class="mb-1" id="compra-titulo"></h5>
+                        <p class="text-muted small mb-1" id="compra-autor"></p>
+                        <strong class="text-primary fs-5" id="compra-precio"></strong>
+                        &nbsp;<span id="compra-stock"></span>
+                    </div>
+                </div>
+
+                <!-- Paso 1: Cantidad -->
+                <div id="paso-1">
+                    <h6><span class="step-number">1</span>Cantidad</h6>
+                    <div class="d-flex align-items-center gap-3 my-3">
+                        <button class="qty-btn" onclick="changeQty(-1)">−</button>
+                        <input type="number" id="compra-cantidad" class="qty-input" value="1" min="1">
+                        <button class="qty-btn" onclick="changeQty(1)">+</button>
+                        <span class="text-muted">Subtotal: <strong id="compra-subtotal" class="text-primary">—</strong></span>
+                    </div>
+                    <button class="btn btn-primary" onclick="irPaso(2)">Continuar →</button>
+                </div>
+
+                <!-- Paso 2: Envío -->
+                <div id="paso-2" style="display:none">
+                    <h6><span class="step-number">2</span>Datos de Envío</h6>
+                    <div class="row g-3 mt-1">
+                        <div class="col-12">
+                            <label class="form-label">Dirección *</label>
+                            <input type="text" id="envio-dir" class="form-control" placeholder="Calle, número, colonia">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Ciudad *</label>
+                            <input type="text" id="envio-ciudad" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Estado *</label>
+                            <input type="text" id="envio-estado" class="form-control">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Código Postal *</label>
+                            <input type="text" id="envio-cp" class="form-control" maxlength="5">
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label">Referencias</label>
+                            <input type="text" id="envio-ref" class="form-control" placeholder="Entre calles, color de casa…">
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 mt-3">
+                        <button class="btn btn-outline-secondary" onclick="irPaso(1)">← Atrás</button>
+                        <button class="btn btn-primary" onclick="irPaso(3)">Continuar →</button>
+                    </div>
+                </div>
+
+                <!-- Paso 3: Pago -->
+                <div id="paso-3" style="display:none">
+                    <h6><span class="step-number">3</span>Método de Pago</h6>
+                    <div class="row g-3 mt-1">
+                        <div class="col-12">
+                            <select id="pago-metodo" class="form-select" onchange="toggleCardFields()">
+                                <option value="tarjeta_credito">💳 Tarjeta de Crédito</option>
+                                <option value="tarjeta_debito">🏧 Tarjeta de Débito</option>
+                                <option value="paypal">🅿️ PayPal</option>
+                                <option value="transferencia">🏦 Transferencia</option>
+                            </select>
+                        </div>
+                        <div id="card-fields">
+                            <div class="row g-3">
+                                <div class="col-md-5">
+                                    <label class="form-label">Últimos 4 dígitos</label>
+                                    <input type="text" id="pago-ultimos4" class="form-control" maxlength="4" placeholder="1234">
+                                </div>
+                                <div class="col-md-7">
+                                    <label class="form-label">Nombre en tarjeta</label>
+                                    <input type="text" id="pago-titular" class="form-control">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="alert alert-info mt-3" id="resumen-compra"></div>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-outline-secondary" onclick="irPaso(2)">← Atrás</button>
+                        <button class="btn btn-success" id="btn-confirmar" onclick="confirmarCompra()">
+                            ✅ Confirmar Compra
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/nav.js"></script>
+<script>
+// ================================================================
+//  CONFIGURACIÓN DEL WEBSOCKET
+//  Cambia esta URL si tu servidor está en otro host o puerto
+// ================================================================
+const WS_URL = 'ws://localhost:8080/chat';
+
+let libroActual  = null;
+let searchTimer  = null;
+let wsConexion   = null;
+let modalCompra, modalPrevia;
+
+(async () => {
+    await loadNav('catalogo');
+    modalCompra = new bootstrap.Modal(document.getElementById('modalCompra'));
+    modalPrevia = new bootstrap.Modal(document.getElementById('modalVistaPrevia'));
+
+    // Prellenar nombre del usuario en el chat
+    const user = Api.getUser();
+    if (user) document.getElementById('inputNombre').value = user.nombre.split(' ')[0];
+
+    await loadCategorias();
+    await loadLibros();
+})();
+
+// ── Categorías ──────────────────────────────────────────────
+async function loadCategorias() {
+    const res = await Api.libros.categorias();
+    if (!res?.categorias) return;
+    const sel = document.getElementById('search-cat');
+    res.categorias.forEach(c => {
+        const o = document.createElement('option');
+        o.value = c; o.textContent = c;
+        sel.appendChild(o);
+    });
+}
+
+// ── Catálogo ─────────────────────────────────────────────────
+async function loadLibros() {
+    const q   = document.getElementById('search-q').value.trim();
+    const cat = document.getElementById('search-cat').value;
+    const row = document.getElementById('books-row');
+    row.innerHTML = '<div class="col-12 text-center py-5"><div class="spinner-border text-primary"></div></div>';
+
+    const res = await Api.libros.listar(q, cat);
+
+    if (!res?.success && res?.message) {
+        row.innerHTML = `<div class="col-12"><div class="alert alert-danger mt-3">❌ Error: ${res.message}</div></div>`;
+        document.getElementById('result-count').textContent = '';
+        return;
+    }
+    if (!res?.libros?.length) {
+        row.innerHTML = '<div class="col-12 text-center py-5 text-muted"><h4>Sin resultados</h4><p>Intenta con otro término.</p></div>';
+        document.getElementById('result-count').textContent = '';
+        return;
+    }
+
+    document.getElementById('result-count').textContent =
+        `${res.libros.length} libro${res.libros.length !== 1 ? 's' : ''} encontrado${res.libros.length !== 1 ? 's' : ''}`;
+
+    row.innerHTML = res.libros.map(l => `
+        <div class="col-md-6 col-lg-4 col-xl-3">
+            <div class="book-card">
+                <div style="width:100%;height:160px;background:linear-gradient(135deg,#667eea,#764ba2);
+                            border-radius:8px;display:flex;align-items:center;justify-content:center;margin-bottom:12px">
+                    <span style="font-size:3rem">${getEmoji(l.categoria)}</span>
+                </div>
+                <div class="book-title">${l.titulo}</div>
+                <div class="book-author">por ${l.autor}</div>
+                <div class="book-info">
+                    <span class="badge bg-secondary me-1">${l.categoria || 'General'}</span>
+                    ${l.anio_publicacion ? `<small class="text-muted">${l.anio_publicacion}</small>` : ''}
+                </div>
+                <div>${badgeStock(l.estado_stock)}</div>
+                <div class="book-price">$${parseFloat(l.precio).toFixed(2)} MXN</div>
+                <div class="card-buttons">
+                    <button class="btn btn-success btn-sm w-100"
+                        onclick='abrirCompra(${JSON.stringify(l).replace(/"/g,"&quot;")})'
+                        ${l.estado_stock === 'Agotado' ? 'disabled' : ''}>
+                        🛒 Comprar
+                    </button>
+                    <button class="btn btn-outline-info btn-sm w-100"
+                        onclick='abrirVistaPrevia(${JSON.stringify(l).replace(/"/g,"&quot;")})'>
+                        👁️ Vista Previa
+                    </button>
+                </div>
+            </div>
+        </div>`).join('');
+}
+
+function getEmoji(cat) {
+    const m = {Ficción:'🌿',Clásico:'🏛️',Romance:'❤️',Distopía:'🌑',
+               Infantil:'🌟',Fantasía:'🧙',Thriller:'🔍',Misterio:'🕵️'};
+    return m[cat] || '📚';
+}
+
+function debounceSearch() { clearTimeout(searchTimer); searchTimer = setTimeout(loadLibros, 400); }
+function clearSearch() {
+    document.getElementById('search-q').value = '';
+    document.getElementById('search-cat').value = '';
+    loadLibros();
+}
+
+// ================================================================
+//  VISTA PREVIA + CHAT WEBSOCKET
+// ================================================================
+function abrirVistaPrevia(libro) {
+    libroActual = libro;
+    // Limpiar modal
+    document.getElementById('modal-titulo').textContent      = libro.titulo;
+    document.getElementById('modal-autor').textContent       = 'por ' + libro.autor;
+    document.getElementById('modal-descripcion').textContent = libro.descripcion || '';
+    document.getElementById('modal-precio').textContent      = '$' + parseFloat(libro.precio).toFixed(2) + ' MXN';
+    document.getElementById('imagen-ampliada').style.display = 'none';
+    document.getElementById('sin-imagenes').style.display   = 'block';
+    document.getElementById('galeria-imagenes').innerHTML   = '';
+    document.getElementById('div-chat').innerHTML           = '';
+    document.getElementById('spinner-carga').style.display  = 'none';
+    document.getElementById('btn-comprar-preview').onclick  = () => {
+        bootstrap.Modal.getInstance(document.getElementById('modalVistaPrevia')).hide();
+        abrirCompra(libro);
+    };
+
+    modalPrevia.show();
+    conectarWebSocket();
+}
+
+// ── WebSocket ──────────────────────────────────────────────
+function conectarWebSocket() {
+    if (wsConexion && wsConexion.readyState === WebSocket.OPEN) return;
+
+    setEstadoWS('connecting');
+    try {
+        wsConexion = new WebSocket(WS_URL);
+    } catch(e) {
+        setEstadoWS('error');
+        return;
+    }
+
+    wsConexion.onopen = () => {
+        setEstadoWS('open');
+        // Avisar a todos que alguien abrió el libro
+        const user = Api.getUser();
+        const nombre = user?.nombre?.split(' ')[0] || document.getElementById('inputNombre').value || 'Alguien';
+        wsConexion.send(JSON.stringify({
+            tipo:    'sistema',
+            usuario: 'Sistema',
+            mensaje: `${nombre} está viendo "${libroActual?.titulo}"`
+        }));
+    };
+
+    wsConexion.onmessage = (e) => {
+        try {
+            const d = JSON.parse(e.data);
+            mostrarMensaje(d.usuario, d.mensaje, d.hora, false);
+        } catch { }
+    };
+
+    wsConexion.onclose  = () => setEstadoWS('closed');
+    wsConexion.onerror  = () => setEstadoWS('error');
+}
+
+function setEstadoWS(estado) {
+    const el = document.getElementById('estado-ws');
+    const m  = {
+        open:       ['🟢 Conectado',    'ws-ok'],
+        connecting: ['🟡 Conectando…',  'ws-con'],
+        closed:     ['⚫ Sin conexión',  'ws-off'],
+        error:      ['🔴 Error',         'ws-off'],
+    };
+    const [txt, cls] = m[estado] || m.closed;
+    el.textContent = txt;
+    el.className   = `${cls}`;
+}
+
+function mostrarMensaje(usuario, mensaje, hora, propio = false) {
+    const chat = document.getElementById('div-chat');
+    const div  = document.createElement('div');
+    div.className = 'burbuja' + (propio ? ' burbuja-propia' : '');
+    div.innerHTML = `<span class="nombre">${usuario}</span>
+                     <span class="hora">${hora || ''}</span><br>
+                     ${mensaje}`;
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+}
+
+document.getElementById('frmChat').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input   = document.getElementById('inputMensaje');
+    const texto   = input.value.trim();
+    if (!texto) return;
+
+    if (!wsConexion || wsConexion.readyState !== WebSocket.OPEN) {
+        // Intentar reconectar
+        conectarWebSocket();
+        mostrarMensaje('Sistema', '⚠️ Reconectando al chat...', '', false);
+        return;
+    }
+
+    const usuario = document.getElementById('inputNombre').value.trim() || 'Anónimo';
+    wsConexion.send(JSON.stringify({ tipo: 'mensaje', usuario, mensaje: texto }));
+    mostrarMensaje('Tú', texto, new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}), true);
+    input.value = '';
+});
+
+document.getElementById('modalVistaPrevia').addEventListener('hidden.bs.modal', () => {
+    if (wsConexion) { wsConexion.close(); wsConexion = null; }
+});
+
+// ================================================================
+//  COMPRA (3 pasos)
+// ================================================================
+function abrirCompra(libro) {
+    libroActual = libro;
+    document.getElementById('compra-titulo').textContent = libro.titulo;
+    document.getElementById('compra-autor').textContent  = libro.autor;
+    document.getElementById('compra-precio').textContent = '$' + parseFloat(libro.precio).toFixed(2) + ' MXN';
+    document.getElementById('compra-stock').innerHTML    = badgeStock(libro.estado_stock);
+    document.getElementById('compra-cantidad').value     = 1;
+    document.getElementById('compra-cantidad').max       = libro.cantidad_disponible;
+    document.getElementById('alert-compra').innerHTML    = '';
+    updateSubtotal();
+    irPaso(1);
+    modalCompra.show();
+}
+
+function changeQty(d) {
+    const inp = document.getElementById('compra-cantidad');
+    inp.value = Math.max(1, Math.min(parseInt(inp.value || 1) + d, libroActual?.cantidad_disponible || 99));
+    updateSubtotal();
+}
+function updateSubtotal() {
+    const q = parseInt(document.getElementById('compra-cantidad').value) || 1;
+    document.getElementById('compra-subtotal').textContent =
+        '$' + (q * (libroActual?.precio || 0)).toFixed(2) + ' MXN';
+}
+document.addEventListener('input', e => { if (e.target.id === 'compra-cantidad') updateSubtotal(); });
+
+function toggleCardFields() {
+    const m = document.getElementById('pago-metodo').value;
+    document.getElementById('card-fields').style.display =
+        ['tarjeta_credito','tarjeta_debito'].includes(m) ? '' : 'none';
+}
+
+function irPaso(n) {
+    [1,2,3].forEach(i => document.getElementById(`paso-${i}`).style.display = i === n ? '' : 'none');
+    if (n === 3) {
+        const q     = parseInt(document.getElementById('compra-cantidad').value) || 1;
+        const total = '$' + (q * (libroActual?.precio || 0)).toFixed(2) + ' MXN';
+        const ciudad= document.getElementById('envio-ciudad').value || '—';
+        document.getElementById('resumen-compra').innerHTML =
+            `📋 <strong>Resumen:</strong> ${q} × ${libroActual?.titulo} = <strong>${total}</strong><br>
+             📍 Envío a: ${ciudad}`;
+    }
+}
+
+async function confirmarCompra() {
+    const cantidad = parseInt(document.getElementById('compra-cantidad').value) || 1;
+    const dir    = document.getElementById('envio-dir').value.trim();
+    const ciudad = document.getElementById('envio-ciudad').value.trim();
+    const estado = document.getElementById('envio-estado').value.trim();
+    const cp     = document.getElementById('envio-cp').value.trim();
+
+    if (!dir || !ciudad || !estado || !cp) {
+        document.getElementById('alert-compra').innerHTML =
+            '<div class="alert alert-warning py-2">Completa los datos de envío.</div>';
+        irPaso(2); return;
+    }
+
+    const btn = document.getElementById('btn-confirmar');
+    btn.disabled = true; btn.textContent = 'Procesando…';
+
+    const res = await Api.ventas.crear({
+        id_libro:       libroActual.id_libro,
+        cantidad_venta: cantidad,
+        metodo_pago:    document.getElementById('pago-metodo').value,
+        direccion_envio: dir, ciudad, estado, codigo_postal: cp,
+        referencia:     document.getElementById('envio-ref').value,
+        ultimos4:       document.getElementById('pago-ultimos4')?.value || null,
+        nombre_titular: document.getElementById('pago-titular')?.value || null,
+    });
+
+    btn.disabled = false; btn.innerHTML = '✅ Confirmar Compra';
+
+    if (res?.success) {
+        modalCompra.hide();
+        toast(`✅ ¡Compra realizada! Pedido #${res.id_venta} por $${parseFloat(res.total).toFixed(2)} MXN`, 'success', 5000);
+        setTimeout(loadLibros, 400);
+    } else {
+        document.getElementById('alert-compra').innerHTML =
+            `<div class="alert alert-danger py-2">${res?.message || 'Error al procesar la compra.'}</div>`;
+    }
+}
+</script>
+</body>
+</html>

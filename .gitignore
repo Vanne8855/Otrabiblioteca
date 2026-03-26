@@ -1,0 +1,30 @@
+# Dependencias
+/server/composer/ratchet/vendor/
+/node_modules/
+
+# Archivos de entorno y configuración sensible
+.env
+.env.local
+*.local
+
+# Subidas de usuarios (no incluir en repo)
+/server/uploads/
+/client/uploads/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+/logs/
+
+# Cache
+/cache/
+*.cache

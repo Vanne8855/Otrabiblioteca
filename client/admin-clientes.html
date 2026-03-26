@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clientes - Admin</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="css/styles.css">
+    <style>body{background:#f5f5f5}</style>
+</head>
+<body>
+<div id="nav-placeholder"></div>
+<div class="container-custom">
+    <div class="admin-section">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h4>👥 Gestión de Clientes</h4>
+            <button class="btn btn-primary" onclick="openModal()">➕ Nuevo Cliente</button>
+        </div>
+        <div id="tabla" class="table-responsive">
+            <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content" style="border-radius:14px;overflow:hidden">
+      <div class="modal-header modal-header-edit">
+        <h5 class="modal-title" id="modal-title">👤 Cliente</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-4">
+        <div id="alert-modal"></div>
+        <input type="hidden" id="cli-id">
+        <div class="row g-3">
+            <div class="col-md-6"><label class="form-label">Nombre *</label><input type="text" id="cli-nombre" class="form-control"></div>
+            <div class="col-md-6"><label class="form-label">Correo *</label><input type="email" id="cli-correo" class="form-control"></div>
+            <div class="col-12"><label class="form-label">Teléfono</label><input type="tel" id="cli-tel" class="form-control"></div>
+            <div class="col-12">
+                <label class="form-label">Contraseña <span id="pass-hint" class="text-muted fw-normal small"></span></label>
+                <input type="password" id="cli-pass" class="form-control" placeholder="Mín. 6 caracteres">
+            </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardar()">💾 Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/api.js"></script><script src="js/nav.js"></script>
+<script>
+let modal;
+(async () => {
+    if (!requireAdminPage()) return;
+    await loadNav('admin-clientes');
+    modal = new bootstrap.Modal(document.getElementById('modal'));
+    load();
+})();
+
+async function load() {
+    document.getElementById('tabla').innerHTML = '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
+    const res = await Api.clientes.listar();
+    if (!res?.clientes?.length) {
+        document.getElementById('tabla').innerHTML = '<div class="alert alert-info">No hay clientes.</div>'; return;
+    }
+    document.getElementById('tabla').innerHTML = `
+        <table class="table table-libros table-hover">
+            <thead><tr><th>ID</th><th>Nombre</th><th>Correo</th><th>Teléfono</th><th>Registro</th><th>Estado</th><th>Acciones</th></tr></thead>
+            <tbody>
+            ${res.clientes.map(c => `<tr>
+                <td>#${c.id_cliente}</td>
+                <td><strong>${c.nombre}</strong> ${c.rol==='admin'?'<span class="badge bg-warning text-dark ms-1">admin</span>':''}</td>
+                <td>${c.correo}</td>
+                <td>${c.telefono||'—'}</td>
+                <td>${formatDate(c.fecha_registro)}</td>
+                <td>${c.activo ? '<span class="badge bg-success">Activo</span>' : '<span class="badge bg-danger">Inactivo</span>'}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary me-1" onclick='edit(${JSON.stringify(c)})'>✏️</button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="del(${c.id_cliente},'${c.nombre.replace(/'/g,"\\'")}')">🗑</button>
+                </td>
+            </tr>`).join('')}
+            </tbody>
+        </table>`;
+}
+
+function openModal(c=null) {
+    document.getElementById('cli-id').value     = c?.id_cliente ?? '';
+    document.getElementById('cli-nombre').value = c?.nombre ?? '';
+    document.getElementById('cli-correo').value = c?.correo ?? '';
+    document.getElementById('cli-tel').value    = c?.telefono ?? '';
+    document.getElementById('cli-pass').value   = '';
+    document.getElementById('pass-hint').textContent = c ? '(vacío = no cambiar)' : '';
+    document.getElementById('modal-title').textContent = c ? '✏️ Editar Cliente' : '➕ Nuevo Cliente';
+    document.getElementById('alert-modal').innerHTML = '';
+    modal.show();
+}
+function edit(c) { openModal(c); }
+
+async function guardar() {
+    const id   = document.getElementById('cli-id').value;
+    const data = {
+        nombre:   document.getElementById('cli-nombre').value.trim(),
+        correo:   document.getElementById('cli-correo').value.trim(),
+        telefono: document.getElementById('cli-tel').value.trim(),
+    };
+    const pass = document.getElementById('cli-pass').value;
+    if (pass) data.password = pass;
+    if (!data.nombre) {
+        document.getElementById('alert-modal').innerHTML = '<div class="alert alert-warning py-2">Nombre requerido.</div>'; return;
+    }
+    const res = id ? await Api.clientes.editar(id, data) : await Api.clientes.crear(data);
+    if (res?.success) { toast(id?'Cliente actualizado.':'Cliente creado.','success'); modal.hide(); load(); }
+    else document.getElementById('alert-modal').innerHTML = `<div class="alert alert-danger py-2">${res?.message||'Error.'}</div>`;
+}
+
+async function del(id, nombre) {
+    if (!confirmAction(`¿Desactivar a "${nombre}"?`)) return;
+    const res = await Api.clientes.borrar(id);
+    if (res?.success) { toast('Cliente desactivado.','success'); load(); }
+    else toast(res?.message||'Error.','danger');
+}
+</script>
+</body>
+</html>

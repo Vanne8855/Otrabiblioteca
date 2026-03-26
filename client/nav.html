@@ -1,0 +1,23 @@
+<!-- nav.html — Navbar compartida -->
+<nav class="navbar navbar-light mb-4">
+    <div class="container">
+        <a class="navbar-brand" href="index.html">
+            <span style="font-size:1.5rem">📚</span>
+            <strong>Biblioteca Digital</strong>
+            <small class="text-muted ms-2">Sistema de Ventas</small>
+        </a>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <!-- Solo cliente -->
+            <a href="catalogo.html"    class="btn btn-sm btn-outline-primary nav-cliente"  data-page="catalogo">📖 Catálogo</a>
+            <a href="mis-pedidos.html" class="btn btn-sm btn-outline-info    nav-cliente"  data-page="mis-pedidos">📦 Mis Pedidos</a>
+            <!-- Solo admin -->
+            <a href="admin-libros.html"   class="btn btn-sm btn-outline-primary  nav-admin d-none" data-page="admin-libros">📚 Libros</a>
+            <a href="admin-clientes.html" class="btn btn-sm btn-outline-secondary nav-admin d-none" data-page="admin-clientes">👥 Clientes</a>
+            <a href="admin-ventas.html"   class="btn btn-sm btn-outline-warning   nav-admin d-none" data-page="admin-ventas">🛒 Ventas</a>
+            <a href="admin-mapa.html"     class="btn btn-sm btn-outline-success   nav-admin d-none" data-page="admin-mapa">🗺️ Mapa</a>
+            <!-- Usuario -->
+            <span class="text-muted small" id="nav-user-name"></span>
+            <button class="btn btn-sm btn-outline-danger" onclick="Api.logout()">Salir</button>
+        </div>
+    </div>
+</nav>

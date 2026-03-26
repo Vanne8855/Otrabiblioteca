@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mis Pedidos - Biblioteca Digital</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="css/styles.css">
+    <style>body { background: #f5f5f5; }</style>
+</head>
+<body>
+
+<div id="nav-placeholder"></div>
+
+<div class="container">
+    <div class="header-section">
+        <h1>Mis Pedidos</h1>
+        <p class="text-muted">Historial completo de tus compras</p>
+    </div>
+
+    <!-- Filtro -->
+    <div class="filters mb-4">
+        <div class="row g-3 align-items-center">
+            <div class="col-md-4">
+                <select id="filtro-estado" class="form-select" onchange="loadVentas()">
+                    <option value="">Todos los estados</option>
+                    <option value="pendiente">⏳ Pendiente</option>
+                    <option value="procesando">⚙️ Procesando</option>
+                    <option value="enviado">🚚 Enviado</option>
+                    <option value="entregado">✅ Entregado</option>
+                    <option value="cancelado">❌ Cancelado</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <div id="ventas-container">
+        <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+    </div>
+</div>
+
+<!-- Modal Detalle -->
+<div class="modal fade" id="modalDetalle" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content" style="border-radius:16px;overflow:hidden">
+            <div class="modal-header modal-header-edit">
+                <h5 class="modal-title" id="modal-title">📦 Detalle del Pedido</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4" id="modal-body">
+                <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-danger btn-sm" id="btn-cancelar-venta" onclick="cancelarVenta()" style="display:none">
+                    ❌ Cancelar Pedido
+                </button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/nav.js"></script>
+<script>
+let ventaActualId = null;
+let modalDetalle;
+
+(async () => {
+    await loadNav('mis-pedidos');
+    modalDetalle = new bootstrap.Modal(document.getElementById('modalDetalle'));
+    await loadVentas();
+})();
+
+async function loadVentas() {
+    const filtro = document.getElementById('filtro-estado').value;
+    const container = document.getElementById('ventas-container');
+    container.innerHTML = '<div class="text-center py-5"><div class="spinner-border text-primary"></div></div>';
+
+    const res = await Api.ventas.listar();
+    if (!res?.success) {
+        container.innerHTML = '<div class="alert alert-danger">Error al cargar pedidos.</div>';
+        return;
+    }
+
+    let ventas = res.ventas || [];
+    if (filtro) ventas = ventas.filter(v => v.estado_venta === filtro);
+
+    if (!ventas.length) {
+        container.innerHTML = `
+            <div class="text-center py-5">
+                <div style="font-size:4rem">📦</div>
+                <h4 class="text-muted mt-3">No tienes pedidos ${filtro ? 'con ese estado' : 'aún'}</h4>
+                <a href="catalogo.html" class="btn btn-primary mt-3">Ir al Catálogo</a>
+            </div>`;
+        return;
+    }
+
+    container.innerHTML = ventas.map(v => `
+        <div class="pedido-card">
+            <div class="row align-items-center">
+                <div class="col-md-7">
+                    <h5 class="mb-2">📖 ${v.titulo}</h5>
+                    <p class="text-muted mb-2">
+                        Cantidad: <strong>${v.cantidad_venta}</strong> &nbsp;|&nbsp;
+                        Pedido: <strong>#${v.id_venta}</strong>
+                    </p>
+                    <p class="mb-0 text-muted small">📅 ${formatDateTime(v.fecha_venta)}</p>
+                </div>
+                <div class="col-md-5 text-md-end mt-3 mt-md-0">
+                    <div class="fs-4 fw-bold text-primary mb-2">${formatCurrency(v.total)}</div>
+                    <div class="mb-3">${badgeVenta(v.estado_venta)}</div>
+                    <button class="btn btn-outline-primary btn-sm"
+                        onclick="verDetalle(${v.id_venta},'${v.estado_venta}')">
+                        👁 Ver Detalle
+                    </button>
+                </div>
+            </div>
+        </div>`).join('');
+}
+
+async function verDetalle(id, estadoVenta) {
+    ventaActualId = id;
+    document.getElementById('modal-title').textContent = `📦 Pedido #${id}`;
+    document.getElementById('modal-body').innerHTML =
+        '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
+    const btnCancelar = document.getElementById('btn-cancelar-venta');
+    btnCancelar.style.display = ['pendiente','procesando'].includes(estadoVenta) ? '' : 'none';
+    modalDetalle.show();
+
+    const res = await Api.ventas.una(id);
+    if (!res?.success) {
+        document.getElementById('modal-body').innerHTML = '<div class="alert alert-danger">Error al cargar detalle.</div>';
+        return;
+    }
+    const v = res.venta, p = v.pago;
+
+    document.getElementById('modal-body').innerHTML = `
+        <div class="info-section">
+            <h6 class="mb-3">📖 Libro</h6>
+            <div class="info-row"><span>Título</span><strong>${v.titulo}</strong></div>
+            <div class="info-row"><span>Autor</span><span>${v.autor}</span></div>
+            <div class="info-row"><span>Cantidad</span><span>${v.cantidad_venta}</span></div>
+            <div class="info-row"><span>Total</span><strong class="text-primary">${formatCurrency(v.total)}</strong></div>
+            <div class="info-row"><span>Estado</span>${badgeVenta(v.estado_venta)}</div>
+            <div class="info-row"><span>Fecha</span><span>${formatDateTime(v.fecha_venta)}</span></div>
+        </div>
+        <div class="info-section">
+            <h6 class="mb-3">📍 Datos de Envío</h6>
+            <div class="info-row"><span>Dirección</span><span>${v.direccion_envio||'—'}</span></div>
+            <div class="info-row"><span>Ciudad</span><span>${v.ciudad||'—'}, ${v.estado||'—'}</span></div>
+            <div class="info-row"><span>C.P.</span><span>${v.codigo_postal||'—'}</span></div>
+            ${v.referencia ? `<div class="info-row"><span>Referencia</span><span>${v.referencia}</span></div>` : ''}
+        </div>
+        ${p ? `
+        <div class="info-section">
+            <h6 class="mb-3">💳 Pago</h6>
+            <div class="info-row"><span>Método</span><span>${formatMetodoPago(p.metodo_pago)}</span></div>
+            ${p.numero_tarjeta_ultimos4 ? `<div class="info-row"><span>Tarjeta</span><span>**** ${p.numero_tarjeta_ultimos4}</span></div>` : ''}
+            <div class="info-row"><span>Estado</span>${badgePago(p.estado_pago)}</div>
+        </div>` : ''}`;
+}
+
+function formatMetodoPago(m) {
+    const map = { tarjeta_credito:'💳 Tarjeta Crédito', tarjeta_debito:'🏧 Tarjeta Débito',
+                  paypal:'🅿️ PayPal', transferencia:'🏦 Transferencia' };
+    return map[m]||m;
+}
+
+async function cancelarVenta() {
+    if (!ventaActualId) return;
+    if (!confirmAction(`¿Cancelar el pedido #${ventaActualId}?`)) return;
+    const res = await Api.ventas.cancelar(ventaActualId);
+    if (res?.success) {
+        toast('Pedido cancelado correctamente.', 'success');
+        modalDetalle.hide();
+        loadVentas();
+    } else {
+        toast(res?.message||'Error al cancelar.', 'danger');
+    }
+}
+</script>
+</body>
+</html>

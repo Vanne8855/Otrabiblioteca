@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Biblioteca Digital</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="css/styles.css">
+    <style>body { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height:100vh; }</style>
+</head>
+<body>
+<div id="nav-placeholder"></div>
+<div class="container-custom">
+
+    <div class="welcome-section">
+        <h1 class="mb-2" id="welcome-title">📚 Biblioteca Digital</h1>
+        <p class="text-muted mb-0" id="welcome-sub">Cargando...</p>
+    </div>
+
+    <!-- KPIs admin -->
+    <div class="row g-4 mb-4 d-none" id="admin-kpis">
+        <div class="col-md-3"><div class="stat-card"><div class="stat-number" id="kpi-ventas">—</div><div class="text-muted mt-2">Ventas Totales</div></div></div>
+        <div class="col-md-3"><div class="stat-card"><div class="stat-number" id="kpi-ingresos">—</div><div class="text-muted mt-2">Ingresos</div></div></div>
+        <div class="col-md-3"><div class="stat-card"><div class="stat-number" id="kpi-pendientes">—</div><div class="text-muted mt-2">Pendientes</div></div></div>
+        <div class="col-md-3"><div class="stat-card"><div class="stat-number" id="kpi-enviados">—</div><div class="text-muted mt-2">En Camino</div></div></div>
+    </div>
+
+    <!-- Accesos rápidos admin -->
+    <div class="row g-4 mb-5 d-none" id="admin-cards">
+        <div class="col-md-3">
+            <div class="card h-100 card-menu shadow-sm p-4">
+                <div class="card-body text-center">
+                    <div style="font-size:2.5rem">📚</div>
+                    <h5 class="mt-3">Gestión de Libros</h5>
+                    <p class="text-muted small">Agregar, editar y eliminar libros</p>
+                    <a href="admin-libros.html" class="btn btn-primary w-100 mt-2">Administrar</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card h-100 card-menu shadow-sm p-4">
+                <div class="card-body text-center">
+                    <div style="font-size:2.5rem">👥</div>
+                    <h5 class="mt-3">Clientes</h5>
+                    <p class="text-muted small">Ver y gestionar clientes registrados</p>
+                    <a href="admin-clientes.html" class="btn btn-secondary w-100 mt-2">Ver Clientes</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card h-100 card-menu shadow-sm p-4">
+                <div class="card-body text-center">
+                    <div style="font-size:2.5rem">🛒</div>
+                    <h5 class="mt-3">Ventas y Pedidos</h5>
+                    <p class="text-muted small">Ver todas las ventas y cambiar estados</p>
+                    <a href="admin-ventas.html" class="btn btn-warning w-100 mt-2">Ver Ventas</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card h-100 card-menu shadow-sm p-4">
+                <div class="card-body text-center">
+                    <div style="font-size:2.5rem">🗺️</div>
+                    <h5 class="mt-3">Mapa de Entregas</h5>
+                    <p class="text-muted small">Geolocalización de pedidos pendientes</p>
+                    <a href="admin-mapa.html" class="btn btn-success w-100 mt-2">Ver Mapa</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Accesos rápidos cliente -->
+    <div class="row g-4 mb-5" id="cliente-cards">
+        <div class="col-md-6">
+            <div class="card h-100 card-menu shadow-sm p-4">
+                <div class="card-body text-center">
+                    <div style="font-size:3rem">📖</div>
+                    <h4 class="card-title mt-3">Catálogo de Libros</h4>
+                    <p class="card-text text-muted">Explora nuestra colección y realiza compras</p>
+                    <a href="catalogo.html" class="btn btn-primary w-100 mt-3">Ver Catálogo</a>
+                </div>
+                <div class="card-footer bg-white border-0 text-center">
+                    <span class="badge bg-primary">Búsqueda · Filtros · Compra en 3 pasos</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card h-100 card-menu shadow-sm p-4">
+                <div class="card-body text-center">
+                    <div style="font-size:3rem">📦</div>
+                    <h4 class="card-title mt-3">Mis Pedidos</h4>
+                    <p class="card-text text-muted">Consulta tu historial y estado de envíos</p>
+                    <a href="mis-pedidos.html" class="btn btn-info w-100 mt-3 text-white">Ver Pedidos</a>
+                </div>
+                <div class="card-footer bg-white border-0 text-center">
+                    <span class="badge bg-info text-white">Seguimiento en tiempo real</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabla resumen -->
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <div class="card shadow-sm">
+                <div class="card-header bg-white"><strong id="tabla1-title">📊 Libros más vendidos</strong></div>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead class="table-light"><tr id="tabla1-head"></tr></thead>
+                        <tbody id="tabla1-body"><tr><td colspan="3" class="text-center py-3"><div class="spinner-border spinner-border-sm text-primary"></div></td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card shadow-sm">
+                <div class="card-header bg-white"><strong id="tabla2-title">🛒 Ventas recientes</strong></div>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead class="table-light"><tr id="tabla2-head"></tr></thead>
+                        <tbody id="tabla2-body"><tr><td colspan="3" class="text-center py-3"><div class="spinner-border spinner-border-sm text-primary"></div></td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<footer class="text-center text-white mt-5 pb-4">
+    <small>Biblioteca Digital — Sistema de Ventas | JWT + REST API</small>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/nav.js"></script>
+<script>
+(async () => {
+    await loadNav('index');
+    const user    = Api.getUser();
+    const isAdmin = Api.isAdmin();
+
+    document.getElementById('welcome-title').textContent =
+        `¡Hola, ${user?.nombre?.split(' ')[0] || 'usuario'}! 👋`;
+
+    if (isAdmin) {
+        document.getElementById('welcome-sub').textContent =
+            'Panel de Administración — Gestiona libros, clientes y pedidos.';
+        document.getElementById('admin-kpis').classList.remove('d-none');
+        document.getElementById('admin-cards').classList.remove('d-none');
+        document.getElementById('cliente-cards').classList.add('d-none');
+        loadAdminKpis();
+        loadTopLibros();
+        loadVentasRecientes();
+    } else {
+        document.getElementById('welcome-sub').textContent =
+            'Explora nuestro catálogo y realiza tus compras de forma segura.';
+        loadTopLibros();
+        loadMisPedidos();
+    }
+})();
+
+async function loadAdminKpis() {
+    const res = await Api.ventas.resumen();
+    if (!res?.success) return;
+    const r = res.resumen;
+    document.getElementById('kpi-ventas').textContent     = r.total_ventas    || 0;
+    document.getElementById('kpi-ingresos').textContent   = formatCurrency(r.ingresos_totales || 0);
+    document.getElementById('kpi-pendientes').textContent = r.pendientes       || 0;
+    document.getElementById('kpi-enviados').textContent   = r.enviados         || 0;
+}
+
+async function loadTopLibros() {
+    document.getElementById('tabla1-head').innerHTML = '<th>Título</th><th>Autor</th><th>Vendidos</th>';
+    const res = await Api.libros.stats();
+    const tb  = document.getElementById('tabla1-body');
+    const rows = res?.libros?.slice(0,5) || [];
+    tb.innerHTML = rows.length
+        ? rows.map(l => `<tr><td>${l.titulo}</td><td class="text-muted">${l.autor}</td><td><span class="badge bg-success">${l.total_unidades_vendidas}</span></td></tr>`).join('')
+        : '<tr><td colspan="3" class="text-center text-muted">Sin datos</td></tr>';
+}
+
+async function loadVentasRecientes() {
+    document.getElementById('tabla2-head').innerHTML = '<th>Cliente</th><th>Libro</th><th>Total</th>';
+    const res   = await Api.ventas.listar();
+    const tb    = document.getElementById('tabla2-body');
+    const ventas = res?.ventas?.slice(0,5) || [];
+    tb.innerHTML = ventas.length
+        ? ventas.map(v => `<tr><td>${v.cliente}</td><td>${v.titulo}</td><td><strong>${formatCurrency(v.total)}</strong></td></tr>`).join('')
+        : '<tr><td colspan="3" class="text-center text-muted">Sin ventas aún</td></tr>';
+}
+
+async function loadMisPedidos() {
+    document.getElementById('tabla2-title').innerHTML = '<strong>📦 Mis últimos pedidos</strong>';
+    document.getElementById('tabla2-head').innerHTML  = '<th>Libro</th><th>Total</th><th>Estado</th>';
+    const res    = await Api.ventas.listar();
+    const tb     = document.getElementById('tabla2-body');
+    const ventas = res?.ventas?.slice(0,5) || [];
+    tb.innerHTML = ventas.length
+        ? ventas.map(v => `<tr><td>${v.titulo}</td><td>${formatCurrency(v.total)}</td><td>${badgeVenta(v.estado_venta)}</td></tr>`).join('')
+        : `<tr><td colspan="3" class="text-center text-muted">Sin pedidos aún. <a href="catalogo.html">¡Compra tu primer libro!</a></td></tr>`;
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel Admin - Biblioteca Digital</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="css/styles.css">
+    <style>body { background: #f5f5f5; }</style>
+</head>
+<body>
+
+<div id="nav-placeholder"></div>
+
+<div class="container-custom">
+    <div class="welcome-section">
+        <h2 class="mb-1">⚙️ Panel de Administración</h2>
+        <p class="text-muted mb-0">Gestión completa de libros, clientes, ventas y pagos</p>
+    </div>
+
+    <!-- Tabs -->
+    <ul class="nav nav-tabs mb-4" id="adminTabs">
+        <li class="nav-item"><button class="nav-link active" onclick="switchTab(this,'tab-libros')">📚 Libros</button></li>
+        <li class="nav-item"><button class="nav-link" onclick="switchTab(this,'tab-clientes')">👥 Clientes</button></li>
+        <li class="nav-item"><button class="nav-link" onclick="switchTab(this,'tab-ventas')">🛒 Ventas</button></li>
+        <li class="nav-item"><button class="nav-link" onclick="switchTab(this,'tab-pagos')">💳 Pagos</button></li>
+    </ul>
+
+    <!-- TAB LIBROS -->
+    <div id="tab-libros" class="tab-content-pane">
+        <div class="admin-section">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+                <h4 class="mb-0">📚 Gestión de Libros</h4>
+                <div class="d-flex gap-2 flex-wrap">
+                    <input type="text" id="lib-search" class="form-control search-admin"
+                           placeholder="Buscar libro..." oninput="debounce(loadLibros,400)()">
+                    <select id="lib-cat" class="form-select" style="max-width:170px" onchange="loadLibros()">
+                        <option value="">Todas las categorías</option>
+                    </select>
+                    <button class="btn btn-primary" onclick="abrirModalLibro()">➕ Nuevo Libro</button>
+                </div>
+            </div>
+            <div id="tabla-libros" class="table-responsive">
+                <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB CLIENTES -->
+    <div id="tab-clientes" class="tab-content-pane" style="display:none">
+        <div class="admin-section">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h4 class="mb-0">👥 Gestión de Clientes</h4>
+                <button class="btn btn-primary" onclick="abrirModalCliente()">➕ Nuevo Cliente</button>
+            </div>
+            <div id="tabla-clientes" class="table-responsive">
+                <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB VENTAS -->
+    <div id="tab-ventas" class="tab-content-pane" style="display:none">
+        <div class="admin-section">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+                <h4 class="mb-0">🛒 Gestión de Ventas</h4>
+                <select id="ven-filtro" class="form-select" style="max-width:200px" onchange="loadVentas()">
+                    <option value="">Todos los estados</option>
+                    <option value="pendiente">⏳ Pendiente</option>
+                    <option value="procesando">⚙️ Procesando</option>
+                    <option value="enviado">🚚 Enviado</option>
+                    <option value="entregado">✅ Entregado</option>
+                    <option value="cancelado">❌ Cancelado</option>
+                </select>
+            </div>
+            <div id="tabla-ventas" class="table-responsive">
+                <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB PAGOS -->
+    <div id="tab-pagos" class="tab-content-pane" style="display:none">
+        <div class="admin-section">
+            <h4 class="mb-4">💳 Registro de Pagos</h4>
+            <div id="tabla-pagos" class="table-responsive">
+                <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL LIBRO -->
+<div class="modal fade" id="modalLibro" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content" style="border-radius:16px;overflow:hidden">
+            <div class="modal-header modal-header-edit">
+                <h5 class="modal-title" id="modal-libro-title">📚 Libro</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div id="alert-libro"></div>
+                <input type="hidden" id="libro-id">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Título *</label>
+                        <input type="text" id="libro-titulo" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Autor *</label>
+                        <input type="text" id="libro-autor" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">ISBN</label>
+                        <input type="text" id="libro-isbn" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Categoría</label>
+                        <input type="text" id="libro-categoria" class="form-control">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Año</label>
+                        <input type="number" id="libro-anio" class="form-control" min="1000" max="2099">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Precio (MXN) *</label>
+                        <input type="number" id="libro-precio" class="form-control" min="0" step="0.01">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Stock</label>
+                        <input type="number" id="libro-stock" class="form-control" min="0">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">URL Imagen</label>
+                        <input type="text" id="libro-imagen" class="form-control" placeholder="https://...">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Descripción</label>
+                        <textarea id="libro-desc" class="form-control" rows="3"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button class="btn btn-primary" id="btn-guardar-libro" onclick="guardarLibro()">💾 Guardar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL CLIENTE -->
+<div class="modal fade" id="modalCliente" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content" style="border-radius:16px;overflow:hidden">
+            <div class="modal-header modal-header-edit">
+                <h5 class="modal-title" id="modal-cliente-title">👤 Cliente</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div id="alert-cliente"></div>
+                <input type="hidden" id="cliente-id">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Nombre *</label>
+                        <input type="text" id="cliente-nombre" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Correo *</label>
+                        <input type="email" id="cliente-correo" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Teléfono</label>
+                        <input type="tel" id="cliente-tel" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Rol</label>
+                        <select id="cliente-rol" class="form-select">
+                            
+                            <option value="admin">Admin</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Contraseña <span id="pass-hint" class="text-muted fw-normal small"></span></label>
+                        <input type="password" id="cliente-pass" class="form-control" placeholder="Mín. 6 caracteres">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button class="btn btn-primary" id="btn-guardar-cliente" onclick="guardarCliente()">💾 Guardar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL ESTADO VENTA -->
+<div class="modal fade" id="modalVentaEstado" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content" style="border-radius:16px;overflow:hidden">
+            <div class="modal-header modal-header-edit">
+                <h5 class="modal-title">🔄 Cambiar Estado de Venta</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <input type="hidden" id="venta-edit-id">
+                <label class="form-label">Nuevo Estado</label>
+                <select id="venta-nuevo-estado" class="form-select">
+                    <option value="pendiente">⏳ Pendiente</option>
+                    <option value="procesando">⚙️ Procesando</option>
+                    <option value="enviado">🚚 Enviado</option>
+                    <option value="entregado">✅ Entregado</option>
+                    <option value="cancelado">❌ Cancelado</option>
+                </select>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button class="btn btn-primary" onclick="actualizarEstadoVenta()">💾 Actualizar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/nav.js"></script>
+<script>
+let modalLibro, modalCliente, modalVentaEstado;
+
+(async () => {
+    if (!requireAdminPage()) return;
+    await loadNav('admin');
+    modalLibro       = new bootstrap.Modal(document.getElementById('modalLibro'));
+    modalCliente     = new bootstrap.Modal(document.getElementById('modalCliente'));
+    modalVentaEstado = new bootstrap.Modal(document.getElementById('modalVentaEstado'));
+    await Promise.all([loadCategorias(), loadLibros(), loadClientes(), loadVentas(), loadPagos()]);
+})();
+
+function switchTab(btn, tabId) {
+    document.querySelectorAll('#adminTabs .nav-link').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content-pane').forEach(p => p.style.display = 'none');
+    btn.classList.add('active');
+    document.getElementById(tabId).style.display = '';
+}
+
+function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+
+// ===== LIBROS =====
+async function loadCategorias() {
+    const res = await Api.libros.categorias();
+    if (!res?.categorias) return;
+    const sel = document.getElementById('lib-cat');
+    res.categorias.forEach(c => {
+        const o = document.createElement('option'); o.value = c; o.textContent = c; sel.appendChild(o);
+    });
+}
+
+async function loadLibros() {
+    const q = document.getElementById('lib-search').value;
+    const cat = document.getElementById('lib-cat').value;
+    document.getElementById('tabla-libros').innerHTML =
+        '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
+    const res = await Api.libros.listar(q, cat);
+    if (!res?.libros?.length) {
+        document.getElementById('tabla-libros').innerHTML = '<div class="alert alert-info">No hay libros registrados.</div>';
+        return;
+    }
+    document.getElementById('tabla-libros').innerHTML = `
+        <table class="table table-libros table-hover">
+            <thead><tr>
+                <th>ID</th><th>Título</th><th>Autor</th><th>Categoría</th>
+                <th>Precio</th><th>Stock</th><th>Estado</th><th>Acciones</th>
+            </tr></thead>
+            <tbody>
+                ${res.libros.map(l => `
+                <tr>
+                    <td>#${l.id_libro}</td>
+                    <td><strong>${l.titulo}</strong></td>
+                    <td>${l.autor}</td>
+                    <td><span class="badge-cat">${l.categoria||'—'}</span></td>
+                    <td>${formatCurrency(l.precio)}</td>
+                    <td>${l.cantidad_disponible}</td>
+                    <td>${badgeStock(l.estado_stock)}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary me-1" onclick='editarLibro(${JSON.stringify(l)})'>✏️ Editar</button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="borrarLibro(${l.id_libro},'${l.titulo.replace(/'/g,"\\'")}')">🗑</button>
+                    </td>
+                </tr>`).join('')}
+            </tbody>
+        </table>`;
+}
+
+function abrirModalLibro(libro = null) {
+    document.getElementById('libro-id').value        = libro?.id_libro ?? '';
+    document.getElementById('libro-titulo').value    = libro?.titulo ?? '';
+    document.getElementById('libro-autor').value     = libro?.autor ?? '';
+    document.getElementById('libro-isbn').value      = libro?.isbn ?? '';
+    document.getElementById('libro-categoria').value = libro?.categoria ?? '';
+    document.getElementById('libro-anio').value      = libro?.anio_publicacion ?? '';
+    document.getElementById('libro-precio').value    = libro?.precio ?? '';
+    document.getElementById('libro-stock').value     = libro?.cantidad_disponible ?? 0;
+    document.getElementById('libro-imagen').value    = libro?.imagen_url ?? '';
+    document.getElementById('libro-desc').value      = libro?.descripcion ?? '';
+    document.getElementById('modal-libro-title').textContent = libro ? '✏️ Editar Libro' : '➕ Nuevo Libro';
+    document.getElementById('alert-libro').innerHTML = '';
+    modalLibro.show();
+}
+function editarLibro(l) { abrirModalLibro(l); }
+
+async function guardarLibro() {
+    const id = document.getElementById('libro-id').value;
+    const data = {
+        titulo: document.getElementById('libro-titulo').value.trim(),
+        autor:  document.getElementById('libro-autor').value.trim(),
+        isbn:   document.getElementById('libro-isbn').value.trim(),
+        categoria: document.getElementById('libro-categoria').value.trim(),
+        anio_publicacion: document.getElementById('libro-anio').value || null,
+        precio: parseFloat(document.getElementById('libro-precio').value),
+        cantidad_disponible: parseInt(document.getElementById('libro-stock').value),
+        imagen_url: document.getElementById('libro-imagen').value.trim(),
+        descripcion: document.getElementById('libro-desc').value.trim(),
+    };
+    if (!data.titulo || !data.autor || !data.precio) {
+        document.getElementById('alert-libro').innerHTML =
+            '<div class="alert alert-warning py-2">Título, autor y precio son requeridos.</div>';
+        return;
+    }
+    const btn = document.getElementById('btn-guardar-libro');
+    btn.disabled = true; btn.textContent = 'Guardando…';
+    const res = id ? await Api.libros.editar(id, data) : await Api.libros.crear(data);
+    btn.disabled = false; btn.innerHTML = '💾 Guardar';
+    if (res?.success) {
+        toast(id ? 'Libro actualizado.' : 'Libro creado.', 'success');
+        modalLibro.hide();
+        loadLibros();
+    } else {
+        document.getElementById('alert-libro').innerHTML =
+            `<div class="alert alert-danger py-2">${res?.message||'Error al guardar.'}</div>`;
+    }
+}
+
+async function borrarLibro(id, titulo) {
+    if (!confirmAction(`¿Eliminar "${titulo}"?`)) return;
+    const res = await Api.libros.borrar(id);
+    if (res?.success) { toast('Libro eliminado.', 'success'); loadLibros(); }
+    else toast(res?.message||'Error.', 'danger');
+}
+
+// ===== CLIENTES =====
+async function loadClientes() {
+    document.getElementById('tabla-clientes').innerHTML =
+        '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
+    const res = await Api.clientes.listar();
+    if (!res?.clientes?.length) {
+        document.getElementById('tabla-clientes').innerHTML = '<div class="alert alert-info">No hay clientes.</div>';
+        return;
+    }
+    document.getElementById('tabla-clientes').innerHTML = `
+        <table class="table table-libros table-hover">
+            <thead><tr>
+                <th>ID</th><th>Nombre</th><th>Correo</th><th>Teléfono</th>
+                <th>Registro</th><th>Estado</th><th>Acciones</th>
+            </tr></thead>
+            <tbody>
+                ${res.clientes.map(c => `
+                <tr>
+                    <td>#${c.id_cliente}</td>
+                    <td><strong>${c.nombre}</strong></td>
+                    <td>${c.correo}</td>
+                    <td>${c.telefono||'—'}</td>
+                    <td>${formatDate(c.fecha_registro)}</td>
+                    <td>${c.activo ? '<span class="badge bg-success">Activo</span>' : '<span class="badge bg-danger">Inactivo</span>'}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary me-1" onclick='editarCliente(${JSON.stringify(c)})'>✏️</button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="desactivarCliente(${c.id_cliente},'${c.nombre.replace(/'/g,"\\'")}')">🗑</button>
+                    </td>
+                </tr>`).join('')}
+            </tbody>
+        </table>`;
+}
+
+function abrirModalCliente(cliente = null) {
+    document.getElementById('cliente-id').value     = cliente?.id_cliente ?? '';
+    document.getElementById('cliente-nombre').value = cliente?.nombre ?? '';
+    document.getElementById('cliente-correo').value = cliente?.correo ?? '';
+    document.getElementById('cliente-tel').value    = cliente?.telefono ?? '';
+    document.getElementById('cliente-pass').value   = '';
+    document.getElementById('pass-hint').textContent = cliente ? '(dejar vacío para no cambiar)' : '';
+    document.getElementById('modal-cliente-title').textContent = cliente ? '✏️ Editar Cliente' : '➕ Nuevo Cliente';
+    document.getElementById('alert-cliente').innerHTML = '';
+    modalCliente.show();
+}
+function editarCliente(c) { abrirModalCliente(c); }
+
+async function guardarCliente() {
+    const id   = document.getElementById('cliente-id').value;
+    const data = {
+        nombre:   document.getElementById('cliente-nombre').value.trim(),
+        correo:   document.getElementById('cliente-correo').value.trim(),
+        telefono: document.getElementById('cliente-tel').value.trim(),
+    };
+    const pass = document.getElementById('cliente-pass').value;
+    if (pass) data.password = pass;
+    if (!data.nombre) {
+        document.getElementById('alert-cliente').innerHTML =
+            '<div class="alert alert-warning py-2">El nombre es requerido.</div>'; return;
+    }
+    const btn = document.getElementById('btn-guardar-cliente');
+    btn.disabled = true; btn.textContent = 'Guardando…';
+    const res = id ? await Api.clientes.editar(id, data) : await Api.clientes.crear(data);
+    btn.disabled = false; btn.innerHTML = '💾 Guardar';
+    if (res?.success) {
+        toast(id ? 'Cliente actualizado.' : 'Cliente creado.', 'success');
+        modalCliente.hide(); loadClientes();
+    } else {
+        document.getElementById('alert-cliente').innerHTML =
+            `<div class="alert alert-danger py-2">${res?.message||'Error.'}</div>`;
+    }
+}
+
+async function desactivarCliente(id, nombre) {
+    if (!confirmAction(`¿Desactivar a "${nombre}"?`)) return;
+    const res = await Api.clientes.borrar(id);
+    if (res?.success) { toast('Cliente desactivado.', 'success'); loadClientes(); }
+    else toast(res?.message||'Error.', 'danger');
+}
+
+// ===== VENTAS =====
+async function loadVentas() {
+    const filtro = document.getElementById('ven-filtro').value;
+    document.getElementById('tabla-ventas').innerHTML =
+        '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
+    const res = await Api.ventas.listar();
+    let ventas = res?.ventas || [];
+    if (filtro) ventas = ventas.filter(v => v.estado_venta === filtro);
+    if (!ventas.length) {
+        document.getElementById('tabla-ventas').innerHTML = '<div class="alert alert-info">Sin ventas.</div>'; return;
+    }
+    document.getElementById('tabla-ventas').innerHTML = `
+        <table class="table table-libros table-hover">
+            <thead><tr>
+                <th>ID</th><th>Cliente</th><th>Libro</th><th>Cant.</th>
+                <th>Total</th><th>Fecha</th><th>Estado</th><th>Acción</th>
+            </tr></thead>
+            <tbody>
+                ${ventas.map(v => `
+                <tr>
+                    <td><strong>#${v.id_venta}</strong></td>
+                    <td>${v.cliente}</td>
+                    <td>${v.titulo}</td>
+                    <td>${v.cantidad_venta}</td>
+                    <td>${formatCurrency(v.total)}</td>
+                    <td>${formatDate(v.fecha_venta)}</td>
+                    <td>${badgeVenta(v.estado_venta)}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-secondary"
+                            onclick="abrirCambioEstado(${v.id_venta},'${v.estado_venta}')">🔄 Estado</button>
+                    </td>
+                </tr>`).join('')}
+            </tbody>
+        </table>`;
+}
+
+function abrirCambioEstado(id, estadoActual) {
+    document.getElementById('venta-edit-id').value      = id;
+    document.getElementById('venta-nuevo-estado').value = estadoActual;
+    modalVentaEstado.show();
+}
+
+async function actualizarEstadoVenta() {
+    const id     = document.getElementById('venta-edit-id').value;
+    const estado = document.getElementById('venta-nuevo-estado').value;
+    const res    = await Api.ventas.estado(id, estado);
+    if (res?.success) {
+        toast('Estado actualizado.', 'success');
+        modalVentaEstado.hide(); loadVentas();
+    } else toast(res?.message||'Error.', 'danger');
+}
+
+// ===== PAGOS =====
+async function loadPagos() {
+    document.getElementById('tabla-pagos').innerHTML =
+        '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
+    const res = await Api.pagos.listar();
+    if (!res?.pagos?.length) {
+        document.getElementById('tabla-pagos').innerHTML = '<div class="alert alert-info">Sin pagos.</div>'; return;
+    }
+    document.getElementById('tabla-pagos').innerHTML = `
+        <table class="table table-libros table-hover">
+            <thead><tr>
+                <th>ID</th><th>Venta</th><th>Cliente</th><th>Libro</th>
+                <th>Total</th><th>Método</th><th>Estado</th><th>Fecha</th><th>Acción</th>
+            </tr></thead>
+            <tbody>
+                ${res.pagos.map(p => `
+                <tr>
+                    <td>#${p.id_pago}</td>
+                    <td>#${p.id_venta}</td>
+                    <td>${p.cliente}</td>
+                    <td>${p.titulo}</td>
+                    <td>${formatCurrency(p.total_venta)}</td>
+                    <td><span class="badge-cat">${formatMetodoPago(p.metodo_pago)}</span></td>
+                    <td>${badgePago(p.estado_pago)}</td>
+                    <td>${formatDate(p.fecha_pago)}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-danger" onclick="borrarPago(${p.id_pago})">🗑</button>
+                    </td>
+                </tr>`).join('')}
+            </tbody>
+        </table>`;
+}
+
+function formatMetodoPago(m) {
+    const map = { tarjeta_credito:'💳 T.Crédito', tarjeta_debito:'🏧 T.Débito',
+                  paypal:'🅿️ PayPal', transferencia:'🏦 Transf.' };
+    return map[m]||m;
+}
+
+async function borrarPago(id) {
+    if (!confirmAction(`¿Eliminar pago #${id}?`)) return;
+    const res = await Api.pagos.borrar(id);
+    if (res?.success) { toast('Pago eliminado.', 'success'); loadPagos(); }
+    else toast(res?.message||'Error.', 'danger');
+}
+</script>
+</body>
+</html>

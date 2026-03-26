@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ventas - Admin</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="css/styles.css">
+    <style>body{background:#f5f5f5}</style>
+</head>
+<body>
+<div id="nav-placeholder"></div>
+<div class="container-custom">
+
+    <!-- KPIs -->
+    <div class="row g-3 mb-4" id="kpis">
+        <div class="col-6 col-md-3"><div class="stat-card"><div class="stat-number" id="k-total">—</div><div class="text-muted mt-1">Total Ventas</div></div></div>
+        <div class="col-6 col-md-3"><div class="stat-card"><div class="stat-number" id="k-ingresos">—</div><div class="text-muted mt-1">Ingresos</div></div></div>
+        <div class="col-6 col-md-3"><div class="stat-card"><div class="stat-number" id="k-pend">—</div><div class="text-muted mt-1" style="color:#856404">Pendientes</div></div></div>
+        <div class="col-6 col-md-3"><div class="stat-card"><div class="stat-number" id="k-env">—</div><div class="text-muted mt-1" style="color:#0a3622">Enviados</div></div></div>
+    </div>
+
+    <div class="admin-section">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+            <h4>🛒 Todas las Ventas</h4>
+            <select id="filtro" class="form-select" style="max-width:200px" onchange="load()">
+                <option value="">Todos los estados</option>
+                <option value="pendiente">⏳ Pendiente</option>
+                <option value="procesando">⚙️ Procesando</option>
+                <option value="enviado">🚚 Enviado</option>
+                <option value="entregado">✅ Entregado</option>
+                <option value="cancelado">❌ Cancelado</option>
+            </select>
+        </div>
+        <div id="tabla" class="table-responsive">
+            <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal estado -->
+<div class="modal fade" id="modalEstado" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content" style="border-radius:14px;overflow:hidden">
+      <div class="modal-header modal-header-edit">
+        <h5 class="modal-title">🔄 Cambiar Estado — Venta <span id="venta-num"></span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-4">
+        <input type="hidden" id="venta-id">
+        <label class="form-label fw-semibold">Nuevo Estado</label>
+        <select id="nuevo-estado" class="form-select">
+            <option value="pendiente">⏳ Pendiente</option>
+            <option value="procesando">⚙️ Procesando</option>
+            <option value="enviado">🚚 Enviado</option>
+            <option value="entregado">✅ Entregado</option>
+            <option value="cancelado">❌ Cancelado</option>
+        </select>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-primary" onclick="actualizarEstado()">💾 Actualizar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal detalle venta -->
+<div class="modal fade" id="modalDetalle" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content" style="border-radius:14px;overflow:hidden">
+      <div class="modal-header modal-header-edit">
+        <h5 class="modal-title" id="det-title">📦 Detalle</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-4" id="det-body">
+        <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/api.js"></script><script src="js/nav.js"></script>
+<script>
+let modalEstado, modalDetalle;
+
+(async () => {
+    if (!requireAdminPage()) return;
+    await loadNav('admin-ventas');
+    modalEstado  = new bootstrap.Modal(document.getElementById('modalEstado'));
+    modalDetalle = new bootstrap.Modal(document.getElementById('modalDetalle'));
+    loadKpis();
+    load();
+})();
+
+async function loadKpis() {
+    const res = await Api.ventas.resumen();
+    if (!res?.success) return;
+    const r = res.resumen;
+    document.getElementById('k-total').textContent    = r.total_ventas || 0;
+    document.getElementById('k-ingresos').textContent = formatCurrency(r.ingresos_totales || 0);
+    document.getElementById('k-pend').textContent     = r.pendientes   || 0;
+    document.getElementById('k-env').textContent      = r.enviados     || 0;
+}
+
+async function load() {
+    const filtro = document.getElementById('filtro').value;
+    document.getElementById('tabla').innerHTML = '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
+    const res    = await Api.ventas.listar();
+    let ventas   = res?.ventas || [];
+    if (filtro) ventas = ventas.filter(v => v.estado_venta === filtro);
+    if (!ventas.length) {
+        document.getElementById('tabla').innerHTML = '<div class="alert alert-info">Sin ventas.</div>'; return;
+    }
+    document.getElementById('tabla').innerHTML = `
+        <table class="table table-libros table-hover">
+            <thead><tr><th>ID</th><th>Cliente</th><th>Libro</th><th>Cant.</th><th>Total</th><th>Fecha</th><th>Estado</th><th>Acciones</th></tr></thead>
+            <tbody>
+            ${ventas.map(v => `<tr>
+                <td><strong>#${v.id_venta}</strong></td>
+                <td>${v.cliente}</td>
+                <td>${v.titulo}</td>
+                <td>${v.cantidad_venta}</td>
+                <td>${formatCurrency(v.total)}</td>
+                <td>${formatDate(v.fecha_venta)}</td>
+                <td>${badgeVenta(v.estado_venta)}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-secondary me-1" onclick="verDetalle(${v.id_venta})">👁</button>
+                    <button class="btn btn-sm btn-outline-primary" onclick="abrirEstado(${v.id_venta},'${v.estado_venta}')">🔄</button>
+                </td>
+            </tr>`).join('')}
+            </tbody>
+        </table>`;
+}
+
+function abrirEstado(id, estadoActual) {
+    document.getElementById('venta-id').value       = id;
+    document.getElementById('venta-num').textContent= `#${id}`;
+    document.getElementById('nuevo-estado').value   = estadoActual;
+    modalEstado.show();
+}
+
+async function actualizarEstado() {
+    const id  = document.getElementById('venta-id').value;
+    const est = document.getElementById('nuevo-estado').value;
+    const res = await Api.ventas.estado(id, est);
+    if (res?.success) { toast('Estado actualizado.','success'); modalEstado.hide(); load(); loadKpis(); }
+    else toast(res?.message||'Error.','danger');
+}
+
+async function verDetalle(id) {
+    document.getElementById('det-title').textContent = `📦 Detalle Venta #${id}`;
+    document.getElementById('det-body').innerHTML    = '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
+    modalDetalle.show();
+
+    const res = await Api.ventas.una(id);
+    if (!res?.success) { document.getElementById('det-body').innerHTML = '<div class="alert alert-danger">Error.</div>'; return; }
+    const v = res.venta, p = v.pago;
+
+    document.getElementById('det-body').innerHTML = `
+        <div class="info-section">
+            <h6 class="mb-3">📖 Libro comprado</h6>
+            <div class="info-row"><span>Título</span><strong>${v.titulo}</strong></div>
+            <div class="info-row"><span>Autor</span><span>${v.autor}</span></div>
+            <div class="info-row"><span>Cantidad</span><span>${v.cantidad_venta}</span></div>
+            <div class="info-row"><span>Total</span><strong class="text-primary fs-5">${formatCurrency(v.total)}</strong></div>
+        </div>
+        <div class="info-section">
+            <h6 class="mb-3">👤 Cliente</h6>
+            <div class="info-row"><span>Nombre</span><span>${v.nombre_cliente}</span></div>
+            <div class="info-row"><span>Correo</span><span>${v.correo_cliente}</span></div>
+            <div class="info-row"><span>Estado pedido</span>${badgeVenta(v.estado_venta)}</div>
+            <div class="info-row"><span>Fecha</span><span>${formatDateTime(v.fecha_venta)}</span></div>
+        </div>
+        <div class="info-section">
+            <h6 class="mb-3">📍 Dirección de entrega</h6>
+            <div class="info-row"><span>Dirección</span><span>${v.direccion_envio||'—'}</span></div>
+            <div class="info-row"><span>Ciudad</span><span>${v.ciudad||'—'}, ${v.estado||'—'} CP: ${v.codigo_postal||'—'}</span></div>
+            ${v.referencia ? `<div class="info-row"><span>Referencia</span><span>${v.referencia}</span></div>` : ''}
+            ${v.latitud && v.longitud ? `<div class="info-row"><span>Coordenadas</span><span>${v.latitud}, ${v.longitud}</span></div>` : ''}
+        </div>
+        ${p ? `<div class="info-section">
+            <h6 class="mb-3">💳 Pago</h6>
+            <div class="info-row"><span>Método</span><span>${p.metodo_pago.replace('_',' ')}</span></div>
+            ${p.numero_tarjeta_ultimos4 ? `<div class="info-row"><span>Tarjeta</span><span>**** ${p.numero_tarjeta_ultimos4}</span></div>` : ''}
+            <div class="info-row"><span>Estado pago</span>${badgePago(p.estado_pago)}</div>
+        </div>` : ''}`;
+}
+</script>
+</body>
+</html>

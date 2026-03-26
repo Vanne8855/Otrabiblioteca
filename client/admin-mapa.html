@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mapa de Entregas - Admin</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="css/styles.css">
+    <style>
+        body { background:#f5f5f5; }
+        #mapa { width:100%; height:480px; border-radius:12px; border:2px solid #dee2e6; background:#e8f4f8; }
+        .pin { cursor:pointer; padding:8px 12px; border-radius:8px; font-size:.82rem; font-weight:600;
+               box-shadow:0 2px 8px rgba(0,0,0,.2); display:inline-flex; align-items:center; gap:6px; }
+        .pendiente-pin  { background:#fff3cd; color:#856404; }
+        .procesando-pin { background:#cfe2ff; color:#084298; }
+        .enviado-pin    { background:#d1e7dd; color:#0a3622; }
+    </style>
+</head>
+<body>
+<div id="nav-placeholder"></div>
+<div class="container-custom">
+
+    <div class="welcome-section mb-4">
+        <h2>🗺️ Mapa de Entregas</h2>
+        <p class="text-muted mb-0">Geolocalización de pedidos pendientes de entrega</p>
+    </div>
+
+    <!-- Filtro y leyenda -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <select id="filtro-estado" class="form-select" onchange="loadVentas()">
+                <option value="pendiente,procesando,enviado">Todos los activos</option>
+                <option value="pendiente">⏳ Solo Pendientes</option>
+                <option value="procesando">⚙️ Solo Procesando</option>
+                <option value="enviado">🚚 Solo Enviados</option>
+            </select>
+        </div>
+        <div class="col-md-8 d-flex align-items-center gap-3 flex-wrap">
+            <span class="pin pendiente-pin">⏳ Pendiente</span>
+            <span class="pin procesando-pin">⚙️ Procesando</span>
+            <span class="pin enviado-pin">🚚 Enviado</span>
+        </div>
+    </div>
+
+    <!-- Mapa (iframe embed de OpenStreetMap via Leaflet CDN) -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body p-0" style="border-radius:12px;overflow:hidden">
+            <div id="mapa"></div>
+        </div>
+    </div>
+
+    <!-- Tabla de pedidos con coordenadas -->
+    <div class="admin-section">
+        <h4 class="mb-4">📋 Pedidos con Dirección de Entrega</h4>
+        <div id="tabla" class="table-responsive">
+            <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+        </div>
+    </div>
+</div>
+
+<!-- Leaflet (mapa libre, sin API key) -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/api.js"></script><script src="js/nav.js"></script>
+<script>
+let map, markers = [];
+
+(async () => {
+    if (!requireAdminPage()) return;
+    await loadNav('admin-mapa');
+
+    // Inicializar mapa centrado en México
+    map = L.map('mapa').setView([23.634501, -102.552784], 5);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap',
+        maxZoom: 18,
+    }).addTo(map);
+
+    loadVentas();
+})();
+
+const colores = {
+    pendiente:  { color: '#856404', bg: '#fff3cd', emoji: '⏳' },
+    procesando: { color: '#084298', bg: '#cfe2ff', emoji: '⚙️' },
+    enviado:    { color: '#0a3622', bg: '#d1e7dd', emoji: '🚚' },
+};
+
+async function loadVentas() {
+    // Limpiar marcadores anteriores
+    markers.forEach(m => map.removeLayer(m));
+    markers = [];
+
+    const filtroVal = document.getElementById('filtro-estado').value;
+    const estados   = filtroVal.split(',');
+
+    document.getElementById('tabla').innerHTML =
+        '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
+
+    const res   = await Api.ventas.listar();
+    let ventas  = (res?.ventas || []).filter(v => estados.includes(v.estado_venta));
+
+    // Cargar detalles (para tener lat/lng y dirección completa)
+    const detalles = [];
+    for (const v of ventas.slice(0, 50)) { // máx 50 para no saturar
+        const d = await Api.ventas.una(v.id_venta);
+        if (d?.success) detalles.push(d.venta);
+    }
+
+    if (!detalles.length) {
+        document.getElementById('tabla').innerHTML =
+            '<div class="alert alert-info">No hay pedidos activos con dirección registrada.</div>';
+        return;
+    }
+
+    // Poner marcadores en el mapa
+    const bounds = [];
+    detalles.forEach(v => {
+        const lat = parseFloat(v.latitud);
+        const lng = parseFloat(v.longitud);
+        const cfg = colores[v.estado_venta] || colores.pendiente;
+
+        // Marcador con icono personalizado
+        const icon = L.divIcon({
+            className: '',
+            html: `<div style="background:${cfg.bg};color:${cfg.color};border:2px solid ${cfg.color};
+                              padding:4px 8px;border-radius:20px;font-size:.75rem;font-weight:700;
+                              white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.2)">
+                       ${cfg.emoji} #${v.id_venta}
+                   </div>`,
+            iconAnchor: [30, 10],
+        });
+
+        let marker;
+        if (lat && lng) {
+            marker = L.marker([lat, lng], { icon }).addTo(map);
+            bounds.push([lat, lng]);
+        } else {
+            // Sin coordenadas: geocodificación aproximada por ciudad
+            // Solo mostramos en tabla, no en mapa
+        }
+
+        if (marker) {
+            marker.bindPopup(`
+                <strong>#${v.id_venta} — ${v.titulo}</strong><br>
+                👤 ${v.nombre_cliente}<br>
+                📍 ${v.direccion_envio || ''} ${v.ciudad || ''}<br>
+                ${badgeVenta(v.estado_venta)}
+            `);
+            markers.push(marker);
+        }
+    });
+
+    if (bounds.length > 0) {
+        map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
+    }
+
+    // Tabla
+    document.getElementById('tabla').innerHTML = `
+        <table class="table table-libros table-hover">
+            <thead><tr>
+                <th>Pedido</th><th>Cliente</th><th>Libro</th>
+                <th>Dirección</th><th>Ciudad</th><th>Estado</th><th>Coordenadas</th>
+            </tr></thead>
+            <tbody>
+            ${detalles.map(v => `<tr>
+                <td><strong>#${v.id_venta}</strong></td>
+                <td>${v.nombre_cliente}</td>
+                <td>${v.titulo}</td>
+                <td>${v.direccion_envio||'—'}</td>
+                <td>${v.ciudad||'—'}, ${v.estado||''}</td>
+                <td>${badgeVenta(v.estado_venta)}</td>
+                <td>
+                    ${v.latitud && v.longitud
+                        ? `<a href="https://www.openstreetmap.org/?mlat=${v.latitud}&mlon=${v.longitud}#map=15/${v.latitud}/${v.longitud}"
+                              target="_blank" class="btn btn-sm btn-outline-primary">🗺️ Ver</a>`
+                        : '<span class="text-muted small">Sin coords</span>'}
+                </td>
+            </tr>`).join('')}
+            </tbody>
+        </table>`;
+}
+</script>
+</body>
+</html>
